@@ -16,14 +16,28 @@ a{color:inherit;text-decoration:none}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px}
 .tag{font-size:12px;color:var(--accent);font-weight:900;letter-spacing:1px}
 h1{margin:6px 0 12px;font-size:clamp(24px,5vw,34px)}
+.desc-lead{color:var(--muted);margin:0 0 14px}
 .hero-img{width:100%;max-height:420px;object-fit:cover;border-radius:12px;margin:14px 0;border:1px solid var(--line)}
-.details-text{white-space:pre-line;color:#dce3ec;margin:14px 0 22px}
+.details-box{background:#0c1118;border:1px solid var(--line);border-radius:12px;padding:16px;margin:16px 0 22px}
+.details-box h3{margin:0 0 8px;font-size:16px;color:var(--accent)}
+.details-text{white-space:pre-line;color:#dce3ec;margin:0}
 .dl-group{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 24px}
-.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 18px;border-radius:10px;font-weight:800;background:var(--accent);color:#17130a}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 18px;border-radius:10px;font-weight:800;background:var(--accent);color:#17130a;border:0;cursor:pointer;font-size:14px}
 .btn.yt{background:#ff0000;color:#ffffff}
+.btn.tt{background:#00008b;color:#ffffff}
+.btn.ghost{background:#263342;color:#ffffff}
 .video-wrap{position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:12px;background:#0c1118;border:1px solid var(--line);margin-top:10px}
 .video-wrap iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}
 .note{font-size:13px;color:var(--muted);margin-top:18px}
+
+/* Pop-up Subscribe & TikTok */
+.modal-backdrop{position:fixed;inset:0;background:rgba(4,7,12,.8);display:none;align-items:center;justify-content:center;padding:18px;z-index:9999}
+.modal-backdrop.show{display:flex}
+.modal-box{width:100%;max-width:420px;background:#141a23;border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.65)}
+.modal-box h3{margin:0 0 8px;font-size:20px}
+.modal-box p{margin:0 0 16px;color:var(--muted);font-size:14px}
+.modal-actions{display:flex;flex-direction:column;gap:10px}
+.modal-close{margin-top:12px;width:100%}
 </style>
 </head>
 <body>
@@ -35,9 +49,24 @@ h1{margin:6px 0 12px;font-size:clamp(24px,5vw,34px)}
   <div id="content" class="panel">Memuat detail kodename...</div>
 </div>
 
+<!-- Pop-up Subscribe & TikTok -->
+<div id="socialModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-box">
+    <h3 id="modalTitle">Dukung SOMPILS TV Dulu Yuk!</h3>
+    <p>Subscribe channel YouTube dan follow TikTok SOMPILS TV sebelum lanjut mengunduh kodename.</p>
+    <div class="modal-actions">
+      <a id="modalYtBtn" class="btn yt" href="https://www.youtube.com/@SompilsTV" target="_blank" rel="noopener">▶ Subscribe YouTube</a>
+      <a id="modalTtBtn" class="btn tt" href="https://www.tiktok.com/@sompilstv" target="_blank" rel="noopener">♪ Follow TikTok</a>
+      <a id="modalContinueBtn" class="btn" href="#" target="_blank" rel="noopener">⬇ Lanjut ke Link Download</a>
+    </div>
+    <button type="button" class="btn ghost modal-close" onclick="closeSocialModal()">Tutup</button>
+  </div>
+</div>
+
 <script>
-// GUNAKAN URL CSV YANG SAMA PERSIS DENGAN index.html
 const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQVJgC_8VmFGaG9e6ktSm2oRW8xZkUPDth2BwAhVTvp_e657sIRGxwYhGznbd20J4AWoxTysrXbqdRa/pub?gid=0&single=true&output=csv";
+const YT_CHANNEL_URL = "https://www.youtube.com/@SompilsTV";
+const TT_PROFILE_URL = "https://www.tiktok.com/@sompilstv";
 
 function esc(s = "") {
   return String(s).replace(/[&<>"']/g, c => ({
@@ -68,10 +97,18 @@ function parseCSV(text) {
   return rows;
 }
 
-function parseDownloads(raw = "") {
-  return String(raw).split(";").map(part => {
-    const [label, url] = part.split("|").map(s => (s || "").trim());
-    return url ? { label: label || "Download", url } : null;
+function parseDownloads(obj = {}) {
+  const raw = obj.downloads || obj.download || obj.link || "";
+  if (!raw) return [];
+  const parts = String(raw).includes(";") ? String(raw).split(";") : [String(raw)];
+  return parts.map(part => {
+    const trimmed = part.trim();
+    if (!trimmed) return null;
+    if (trimmed.includes("|")) {
+      const [label, url] = trimmed.split("|").map(s => (s || "").trim());
+      return url ? { label: label || "Download", url } : null;
+    }
+    return /^https?:\/\//i.test(trimmed) ? { label: "Download", url: trimmed } : null;
   }).filter(Boolean);
 }
 
@@ -103,56 +140,106 @@ function renderVideoSection(url = "", title = "") {
   `;
 }
 
+function openSocialModal(downloadUrl) {
+  let settings = {};
+  try {
+    settings = JSON.parse(localStorage.getItem("sompils_settings")) || {};
+  } catch (e) {}
+
+  document.getElementById("modalYtBtn").href = settings.youtube || YT_CHANNEL_URL;
+  document.getElementById("modalTtBtn").href = settings.tiktok || TT_PROFILE_URL;
+  const contBtn = document.getElementById("modalContinueBtn");
+  contBtn.href = downloadUrl || "#";
+  contBtn.onclick = () => closeSocialModal();
+  document.getElementById("socialModal").classList.add("show");
+}
+
+function closeSocialModal() {
+  document.getElementById("socialModal").classList.remove("show");
+}
+
+document.getElementById("socialModal").addEventListener("click", e => {
+  if (e.target.id === "socialModal") closeSocialModal();
+});
+
+function mapRowsToItems(rows) {
+  if (!rows || rows.length < 2) return [];
+  const headers = rows[0].map(h => h.trim().toLowerCase());
+  return rows.slice(1)
+    .filter(r => r.some(c => c.trim() !== ""))
+    .map((r, idx) => {
+      const obj = {};
+      headers.forEach((h, i) => obj[h] = (r[i] || "").trim());
+      return {
+        id: obj.id || ("item-" + (idx + 1)),
+        title: obj.title || "Tanpa Judul",
+        category: (obj.category || "BUSSID").toUpperCase(),
+        desc: obj.desc || "",
+        details: obj.details || obj.detail || obj.penjelasan || "",
+        image: obj.image || "",
+        youtube: obj.youtube || obj.video || "",
+        downloads: parseDownloads(obj)
+      };
+    });
+}
+
 async function initDetail() {
   const params = new URLSearchParams(location.search);
   const targetId = params.get("id");
   const container = document.getElementById("content");
 
+  let items = [];
   try {
     const res = await fetch(SHEET_CSV_URL + "&t=" + Date.now());
+    if (!res.ok) throw new Error("Gagal mengambil CSV");
     const rows = parseCSV(await res.text());
-    const headers = rows[0].map(h => h.trim().toLowerCase());
-    const items = rows.slice(1)
-      .filter(r => r.some(c => c.trim() !== ""))
-      .map((r, idx) => {
-        const obj = {};
-        headers.forEach((h, i) => obj[h] = (r[i] || "").trim());
-        return {
-          id: obj.id || ("item-" + (idx + 1)),
-          title: obj.title || "Tanpa Judul",
-          category: (obj.category || "BUSSID").toUpperCase(),
-          desc: obj.desc || "",
-          details: obj.details || "",
-          image: obj.image || "",
-          youtube: obj.youtube || "",
-          downloads: parseDownloads(obj.downloads)
-        };
-      });
-
-    const item = items.find(x => x.id === targetId);
-    if (!item) {
-      container.innerHTML = "<p>Konten tidak ditemukan.</p>";
-      return;
+    items = mapRowsToItems(rows);
+    if (items.length) {
+      sessionStorage.setItem("sompils_sheet_cache", JSON.stringify(items));
     }
-
-    document.title = `${item.title} — SOMPILS TV`;
-    const dlButtons = item.downloads.map(d =>
-      `<a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">⬇ ${esc(d.label)}</a>`
-    ).join("");
-
-    container.innerHTML = `
-      <div class="tag">${esc(item.category)}</div>
-      <h1>${esc(item.title)}</h1>
-      <p style="color:var(--muted)">${esc(item.desc)}</p>
-      ${item.image ? `<img class="hero-img" src="${esc(item.image)}" alt="${esc(item.title)}">` : ""}
-      <div class="details-text">${esc(item.details)}</div>
-      <div class="dl-group">${dlButtons}</div>
-      ${renderVideoSection(item.youtube, item.title)}
-      <p class="note">Pastikan file berasal dari sumber tepercaya dan sesuai dengan versi game yang digunakan.</p>
-    `;
   } catch (e) {
-    container.innerHTML = "<p>Gagal memuat detail konten dari Google Sheets.</p>";
+    try {
+      items = JSON.parse(sessionStorage.getItem("sompils_sheet_cache")) || [];
+    } catch (_) {
+      items = [];
+    }
   }
+
+  if (!items.length) {
+    container.innerHTML = "<p>Gagal memuat detail konten dari Google Sheets.</p>";
+    return;
+  }
+
+  const item = items.find(x => String(x.id) === String(targetId));
+  if (!item) {
+    container.innerHTML = "<p>Konten tidak ditemukan.</p>";
+    return;
+  }
+
+  document.title = `${item.title} — SOMPILS TV`;
+  const dlButtons = item.downloads.map(d =>
+    `<button type="button" class="btn dl-trigger" data-url="${esc(d.url)}">⬇ ${esc(d.label)}</button>`
+  ).join("");
+
+  container.innerHTML = `
+    <div class="tag">${esc(item.category)}</div>
+    <h1>${esc(item.title)}</h1>
+    ${item.desc ? `<p class="desc-lead">${esc(item.desc)}</p>` : ""}
+    ${item.image ? `<img class="hero-img" src="${esc(item.image)}" alt="${esc(item.title)}">` : ""}
+    ${item.details ? `
+      <div class="details-box">
+        <h3>Detail & Cara Pemasangan</h3>
+        <div class="details-text">${esc(item.details)}</div>
+      </div>
+    ` : ""}
+    ${dlButtons ? `<div class="dl-group">${dlButtons}</div>` : ""}
+    ${renderVideoSection(item.youtube, item.title)}
+    <p class="note">Pastikan file berasal dari sumber tepercaya dan sesuai dengan versi game yang digunakan.</p>
+  `;
+
+  document.querySelectorAll(".dl-trigger").forEach(btn => {
+    btn.addEventListener("click", () => openSocialModal(btn.dataset.url));
+  });
 }
 
 initDetail();
